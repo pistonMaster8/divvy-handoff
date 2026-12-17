@@ -27,9 +27,10 @@ them:
 
 - **Phase 1 — birth (Terraria Hermes).** `setup-divvy.sh` does only the minimal work the
   Terraria Hermes is already allowed to do, entirely inside its existing write-roots:
-  it creates the `divvy` Hermes profile, installs Divvy's charter, applies Divvy's
-  config, and writes Divvy's gateway service. It never touches the Terraria agent's
-  denylist or write-roots.
+  it creates the `divvy` Hermes profile, installs Divvy's charter, and applies Divvy's
+  config. Bringing Divvy's gateway online — its own Discord bot, served by the existing
+  single host gateway — is an owner step, not something this script does. It never
+  touches the Terraria agent's denylist or write-roots.
 - **Phase 2 — self-completion (Divvy).** Divvy, which is deliberately given broader
   license, finishes its own setup: it installs the worker toolchains and builds its task
   machinery, routing each risky step to you on Discord for approval.

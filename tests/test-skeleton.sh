@@ -28,6 +28,12 @@ while IFS= read -r file; do
 done < <(find "$REPO" -type f \( -name '*.md' -o -name '*.sh' -o -name '.gitignore' \) \
            -not -path '*/.git/*' -not -path '*/.superpowers/*')
 
+# README must not claim setup-divvy.sh writes a gateway service (it doesn't;
+# gateway bring-up is an owner step).
+if grep -Eqi 'writes [^.]*gateway service' "$REPO/README.md"; then
+  note "README falsely claims setup writes a gateway service"
+fi
+
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-skeleton: FAILED\n' >&2
   exit 1

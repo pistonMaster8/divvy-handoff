@@ -52,6 +52,12 @@ HW="$DIR/hermes-worker.sh"
 grep -q 'HERMES_WRITE_SAFE_ROOT' "$HW" || note "hermes-worker: does not set HERMES_WRITE_SAFE_ROOT"
 grep -Eq 'HERMES_WRITE_SAFE_ROOT[^\n]*(TASK|task)' "$HW" \
   || note "hermes-worker: write-root not pinned to the task dir"
+# Scoping is safety-critical and rides on an unverified mechanism: it must be
+# marked for Phase-2 verification and fail CLOSED (never launch unscoped).
+grep -q 'TODO(Phase 2)' "$HW" \
+  || note "hermes-worker: write-root scoping not marked TODO(Phase 2) for verification"
+grep -Eqi 'refus|unscoped' "$HW" \
+  || note "hermes-worker: no fail-closed guard against launching unscoped"
 
 if [ "$fail" -ne 0 ]; then printf '\ntest-launchers: FAILED\n' >&2; exit 1; fi
 printf 'test-launchers: PASS\n'

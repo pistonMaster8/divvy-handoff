@@ -28,6 +28,16 @@ cfg() {
   fi
 }
 
+# Copy a file only if the destination is absent, so a re-run never clobbers
+# edits Divvy made in Phase 2 (e.g. filled-in launchers, an edited charter).
+copy_new() {
+  if [ -e "$2" ]; then
+    say "keeping existing $2 (re-run: not overwriting Phase-2 edits)"
+  else
+    command cp "$1" "$2"
+  fi
+}
+
 # --- preflight ---
 [ "$(uname -s)" = "Darwin" ] || die "This helper is for macOS."
 [ "$(uname -m)" = "arm64" ] || warn "Mac is not reporting arm64; continuing."
@@ -47,13 +57,19 @@ say "Preparing Divvy's control-plane workspace"
 mkdir -p "$DIVVY_WORK/tasks" "$DIVVY_WORK/launchers" "$DIVVY_WORK/templates" "$DIVVY_WORK/daily-notes"
 
 # --- install the charter and ship the launcher/template starters ---
-say "Installing Divvy's charter and starter files"
-cp "$SCRIPT_DIR/CHARTER.md" "$DIVVY_HOME/CHARTER.md"
+say "Installing Divvy's charter and starter files (not overwriting existing)"
+copy_new "$SCRIPT_DIR/CHARTER.md" "$DIVVY_HOME/CHARTER.md"
 if [ -d "$SCRIPT_DIR/launchers" ]; then
-  cp "$SCRIPT_DIR"/launchers/*.sh "$DIVVY_WORK/launchers/" 2>/dev/null || true
+  for src in "$SCRIPT_DIR"/launchers/*.sh; do
+    [ -e "$src" ] || continue
+    copy_new "$src" "$DIVVY_WORK/launchers/$(basename "$src")"
+  done
 fi
 if [ -d "$SCRIPT_DIR/templates" ]; then
-  cp "$SCRIPT_DIR"/templates/*.md "$DIVVY_WORK/templates/" 2>/dev/null || true
+  for src in "$SCRIPT_DIR"/templates/*.md; do
+    [ -e "$src" ] || continue
+    copy_new "$src" "$DIVVY_WORK/templates/$(basename "$src")"
+  done
 fi
 
 # one-time workspace readme (idempotency guard)

@@ -56,6 +56,13 @@ grep -Eq 'profile list' "$SCRIPT" && grep -Eq 'grep -q' "$SCRIPT" \
 grep -Eq '\[ *! *-e|\[ *-e ' "$SCRIPT" \
   || note "no '[ -e ]/[ ! -e ]' guard for symlink/plist writes"
 
+# 7. Re-run must not clobber Divvy's Phase-2 edits: no bare 'cp' into the
+#    profile. All copies go through a copy-if-absent helper ('command cp'
+#    inside it is exempt).
+if grep -En '(^|[^_[:alnum:]])cp ' "$SCRIPT" | grep -vq 'command cp'; then
+  note "bare 'cp' can clobber Divvy's Phase-2 edits; use a copy-if-absent helper"
+fi
+
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-setup-divvy: FAILED\n' >&2
   exit 1

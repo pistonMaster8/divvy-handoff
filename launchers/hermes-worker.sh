@@ -21,7 +21,16 @@ if ! hermes profile list 2>/dev/null | grep -q "$WPROFILE"; then
 fi
 
 # Scope and restrict the worker.
-hermes -p "$WPROFILE" config set HERMES_WRITE_SAFE_ROOT "$TASK_DIR/work"
+# TODO(Phase 2): verify this is how a worker's write-root is pinned on this
+# Hermes build (config key vs. env var). Scoping is the load-bearing safety
+# property, so it must FAIL CLOSED: confirm by read-back and refuse to launch
+# an unscoped worker.
+hermes -p "$WPROFILE" config set HERMES_WRITE_SAFE_ROOT "$TASK_DIR/work" >/dev/null 2>&1 || true
+confirmed_root="$(hermes -p "$WPROFILE" config get HERMES_WRITE_SAFE_ROOT 2>/dev/null || true)"
+case "$confirmed_root" in
+  *"$TASK_DIR/work"*) : ;;
+  *) echo "ERROR: worker write-root not confirmed scoped to $TASK_DIR/work; refusing to launch unscoped (resolve the Phase-2 TODO above)." >&2; exit 1 ;;
+esac
 hermes -p "$WPROFILE" config set approvals.mode manual
 hermes -p "$WPROFILE" config set approvals.cron_mode deny
 # no computer-use by default — enable per-task only if the spec requires it.

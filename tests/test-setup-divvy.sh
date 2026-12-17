@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Task 2 invariant check for setup-divvy.sh (Phase-1 birth script).
+# Enforces the Global Constraints: in-root writes only, no denylisted
+# patterns, pipefail, and idempotency guards. Static analysis only.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT="$REPO/setup-divvy.sh"
+fail=0
+note() { printf 'FAIL: %s\n' "$*" >&2; fail=1; }
+
+[ -f "$SCRIPT" ] || { printf 'FAIL: setup-divvy.sh missing\ntest-setup-divvy: FAILED\n' >&2; exit 1; }
+
+# 1. Syntax gate (always available).
+bash -n "$SCRIPT" || note "bash -n syntax check failed"
+
+# 2. shellcheck is opportunistic (absent in this env); bash -n is the hard gate.
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck "$SCRIPT" || note "shellcheck reported issues"
+else
+  printf 'note: shellcheck not installed — skipping (bash -n is the enforced gate)\n'
+fi
+
+# 3. Strict-mode header present.
+grep -q 'set -euo pipefail' "$SCRIPT" || note "missing 'set -euo pipefail'"
+
+# 4. No denylisted patterns (would be blocked / approval-walled at runtime).
+if grep -Eqn 'curl[^|]*\|[^|]*sh' "$SCRIPT"; then note "contains curl-piped-to-shell"; fi
+if grep -Eqn '(^|[^[:alnum:]_])(sudo|rm|rmdir)([[:space:]]|$)' "$SCRIPT"; then note "contains sudo/rm/rmdir"; fi
+if grep -Eqn 'chmod (777|666)' "$SCRIPT"; then note "contains broad chmod"; fi
+if grep -Eqn 'chown -R' "$SCRIPT"; then note "contains chown -R"; fi
+# Writing to a real device node is dangerous; the standard streams are not.
+if grep -Eo '>[[:space:]]*/dev/[A-Za-z0-9]+' "$SCRIPT" \
+     | grep -Evq '/dev/(null|stdout|stderr|zero|tty)'; then
+  note "writes to a /dev/ device node"
+fi
+
+# 5. In-root writes only: every HOME-relative path the script itself uses
+#    must live under ~/.hermes or ~/Library/LaunchAgents. The line that
+#    sets Divvy's own HERMES_WRITE_SAFE_ROOT is exempt: that value names
+#    Divvy's (deliberately broader) roots and is passed as data, not a
+#    place this script writes.
+while IFS= read -r line; do
+  case "$line" in *WRITE_SAFE_ROOT*) continue ;; esac
+  for p in $(printf '%s\n' "$line" | grep -oE '\$\{?HOME\}?/[A-Za-z0-9._/-]*' || true); do
+    case "$p" in
+      *'/.hermes'*|*'/Library/LaunchAgents'*) : ;;
+      *) note "home-relative path outside allowed roots: $p" ;;
+    esac
+  done
+done < "$SCRIPT"
+
+# 6. Idempotency guards: a profile-existence guard and a conditional file guard.
+grep -Eq 'profile list' "$SCRIPT" && grep -Eq 'grep -q' "$SCRIPT" \
+  || note "no 'hermes profile list | grep -q' idempotency guard before profile create"
+grep -Eq '\[ *! *-e|\[ *-e ' "$SCRIPT" \
+  || note "no '[ -e ]/[ ! -e ]' guard for symlink/plist writes"
+
+if [ "$fail" -ne 0 ]; then
+  printf '\ntest-setup-divvy: FAILED\n' >&2
+  exit 1
+fi
+printf 'test-setup-divvy: PASS\n'

@@ -5,7 +5,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 F="$REPO/AGENT_PROMPT.md"
 fail=0
-need() { grep -Eqi "$1" "$F" || { printf 'FAIL: agent prompt missing: %s\n' "$2" >&2; fail=1; }; }
+need() { grep -Eqi -e "$1" -- "$F" || { printf 'FAIL: agent prompt missing: %s\n' "$2" >&2; fail=1; }; }
 
 [ -f "$F" ] || { printf 'FAIL: AGENT_PROMPT.md missing\ntest-agent-prompt: FAILED\n' >&2; exit 1; }
 
@@ -41,6 +41,15 @@ need 'final report|report'                "final report section"
 need 'acceptance'                         "acceptance test result in report"
 need 'toolchain|installed'                "installed toolchains (+ any needing owner auth)"
 need 'gateway'                            "gateway/bot status in report"
+
+# Federation: hub/executor install, vault brain, addressing, migration
+need 'setup-divvy\.sh --hub|--hub'        "hub install command"
+need '--executor|executor install'        "executor install command"
+need 'vault|obsidian|icloud'              "shared iCloud vault brain"
+need 'on my|address.*machine|machine.*name' "one bot addressed by machine"
+need 'machines\.md'                        "machines.md registry"
+need 'migrat'                              "migration of existing single-machine Divvy"
+need 'which (is )?(the )?hub|each machine' "final report names machines/hub"
 
 if [ "$fail" -ne 0 ]; then printf '\ntest-agent-prompt: FAILED\n' >&2; exit 1; fi
 printf 'test-agent-prompt: PASS\n'

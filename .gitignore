@@ -1,2 +1,13 @@
+# Superpowers execution workspace (ledger, briefs, review packages)
 .superpowers/
+
+# Secrets — never commit
+*.env
+.env
+
+# macOS
 .DS_Store
+
+# Local scratch
+*.local
+scratch/

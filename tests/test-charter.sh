@@ -38,5 +38,14 @@ need 'honest'                                      "always honestly identified t
 # Escalation to owner with exact command + effect
 need 'exact command|expected effect'               "route risky actions with exact command/effect"
 
+# Federation: one Divvy across machines
+need 'across machines|multiple machines|one agent' "one agent across machines"
+need 'vault|shared brain'                          "shared vault brain"
+need 'one (machine )?(is )?active|active machine'  "one active machine at a time"
+need 'address|on my'                               "address a machine by name"
+need 'hub'                                          "hub owns the queue"
+need 'concurrent|at (the same )?time|simultaneous' "no concurrent brain writes"
+need 'secret'                                       "secrets stay local"
+
 if [ "$fail" -ne 0 ]; then printf '\ntest-charter: FAILED\n' >&2; exit 1; fi
 printf 'test-charter: PASS\n'

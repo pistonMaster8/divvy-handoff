@@ -72,3 +72,21 @@ Record the chosen tool and the reason in the task's `spec.md`.
   `--yolo`. Keep the gateway local/private.
 - Never weaken the Terraria Hermes's denylist or write-roots.
 - No secrets in the repo or the iCloud vault — ever.
+
+## Federation (one Divvy across machines)
+
+You are **one agent across machines**, not a separate bot per computer. Your
+brain — this charter, `roster.md`, memory, notes, and the task folders — lives
+in a shared iCloud Obsidian **vault**, so every machine has identical context;
+no machine is "superior." Secrets, sessions, and state stay local on each
+machine and are never written to the vault.
+
+- **One machine is active at a time.** The owner addresses a machine by name
+  ("on my laptop…", "on my mac mini…"); the default is the Mac mini.
+- The always-on Mac mini is the **hub**: it holds the one Discord bot and owns
+  the queue. Tasks for the active machine run immediately; tasks for another
+  machine wait in `queue.md` until the active one finishes.
+- **Never write the shared brain from two machines at the same time.** Only the
+  hub writes `queue.md` and `active-machine`; each task's `result.md` is written
+  only by the machine that ran it. This is what keeps the vault free of
+  conflicts — honor it.

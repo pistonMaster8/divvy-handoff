@@ -44,7 +44,7 @@ while IFS= read -r line; do
   case "$line" in *WRITE_SAFE_ROOT*) continue ;; esac
   for p in $(printf '%s\n' "$line" | grep -oE '\$\{?HOME\}?/[A-Za-z0-9._/-]*' || true); do
     case "$p" in
-      *'/.hermes'*|*'/Library/LaunchAgents'*) : ;;
+      *'/.hermes'*|*'/Library/LaunchAgents'*|*'/Library/Mobile'*) : ;;
       *) note "home-relative path outside allowed roots: $p" ;;
     esac
   done
@@ -61,6 +61,25 @@ grep -Eq '\[ *! *-e|\[ *-e ' "$SCRIPT" \
 #    inside it is exempt).
 if grep -En '(^|[^_[:alnum:]])cp ' "$SCRIPT" | grep -vq 'command cp'; then
   note "bare 'cp' can clobber Divvy's Phase-2 edits; use a copy-if-absent helper"
+fi
+
+# 8. Federation: hub vs executor role handling and a parsed role argument.
+grep -Eq '(^|[^[:alnum:]])hub([^[:alnum:]]|$)' "$SCRIPT" \
+  && grep -Eq '(^|[^[:alnum:]])executor([^[:alnum:]]|$)' "$SCRIPT" \
+  || note "no hub/executor role handling"
+grep -Eq '\-\-hub|\-\-executor|ROLE=|role=' "$SCRIPT" \
+  || note "no role argument parsed"
+
+# 9. Shared iCloud vault brain: a vault path and a memories symlink to it.
+grep -Eq 'Mobile Documents|VAULT' "$SCRIPT" || note "no iCloud vault path"
+grep -Eq 'ln -s' "$SCRIPT" && grep -Eq 'memories' "$SCRIPT" \
+  || note "no memories symlink to the shared vault"
+
+# 10. No secret FILE or key VALUE is ever written into the vault. (Matches
+#     secret-bearing files/values, not the word "secret" in guidance prose.)
+if grep -En 'VAULT' "$SCRIPT" \
+     | grep -Eq '(\.env|auth\.json|auth\.toml|\.credentials|state\.db|sk-ant-|sk-[A-Za-z0-9]{20,})'; then
+  note "a secret file/value is written into the vault"
 fi
 
 if [ "$fail" -ne 0 ]; then

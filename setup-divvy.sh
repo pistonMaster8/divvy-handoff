@@ -1,38 +1,52 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# setup-divvy.sh — Phase 1 "birth" of the Divvy administrator agent.
+# setup-divvy.sh [--hub|--executor] — birth or join a Divvy instance.
 #
-# Run by the existing (Terraria) Hermes. This does ONLY the minimal work
-# that agent is already permitted to do, entirely inside its existing
-# write-roots (~/.hermes and ~/Library/LaunchAgents). It never installs
-# anything out-of-root, never authenticates a provider, and never creates
-# a Discord bot — those are owner / Phase-2 steps printed at the end.
-# Safe to re-run.
+# Divvy spans several machines as one agent. Its brain (charter, roster,
+# memory, notes, task folders) lives in a shared iCloud Obsidian vault;
+# secrets, sessions, and state stay LOCAL under ~/.hermes and are NEVER
+# written to the vault. One machine — the always-on Mac mini — is the HUB
+# (holds the single Discord bot and owns the queue); every machine runs an
+# EXECUTOR. Default role is executor; pass --hub on the Mac mini.
+#
+# On the Mac mini this is run by the Terraria Hermes and stays within that
+# agent's existing write-roots: ~/.hermes, ~/Library/LaunchAgents, and the
+# iCloud Obsidian vault. It never installs out-of-root, never authenticates a
+# provider, and never creates a Discord bot. Safe to re-run; shared-brain
+# seeds are copy-if-absent so one machine never clobbers another's.
+
+ROLE="executor"
+case "${1:-}" in
+  --hub) ROLE="hub" ;;
+  --executor|"") ROLE="executor" ;;
+  *) printf 'usage: %s [--hub|--executor]\n' "$0" >&2; exit 1 ;;
+esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 HERMES_HOME_DIR="${HOME}/.hermes"
 DIVVY_HOME="${HERMES_HOME_DIR}/profiles/divvy"
-DIVVY_WORK="${DIVVY_HOME}/work"
+DIVVY_MEMORIES="${DIVVY_HOME}/memories"
 LAUNCH_AGENTS="${HOME}/Library/LaunchAgents"
+ICLOUD="${HOME}/Library/Mobile Documents/com~apple~CloudDocs"
+VAULT="${ICLOUD}/Desktop/Obsidian/Divvy"
 PROFILE="divvy"
 
 say()  { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
-# Best-effort Divvy config: one unknown key must not abort the whole birth.
 cfg() {
   if ! hermes -p "$PROFILE" config set "$@" >/dev/null 2>&1; then
     warn "could not set Divvy config: $* (confirm this key during Phase 2)"
   fi
 }
 
-# Copy a file only if the destination is absent, so a re-run never clobbers
-# edits Divvy made in Phase 2 (e.g. filled-in launchers, an edited charter).
+# Copy a file only if the destination is absent — a re-run (or a second
+# machine) never clobbers an existing shared-brain file or a Phase-2 edit.
 copy_new() {
   if [ -e "$2" ]; then
-    say "keeping existing $2 (re-run: not overwriting Phase-2 edits)"
+    say "keeping existing $2 (not overwriting)"
   else
     command cp "$1" "$2"
   fi
@@ -43,6 +57,9 @@ copy_new() {
 [ "$(uname -m)" = "arm64" ] || warn "Mac is not reporting arm64; continuing."
 command -v hermes >/dev/null 2>&1 || die "Hermes is not on PATH. Activate Hermes first."
 [ -f "$SCRIPT_DIR/CHARTER.md" ] || die "CHARTER.md is missing from the package."
+[ -d "$ICLOUD" ] || die "iCloud Drive not found at $ICLOUD. Enable iCloud Drive (Desktop & Documents), then rerun."
+
+say "Setting up Divvy as: $ROLE (default role is executor; pass --hub on the Mac mini)"
 
 # --- create the Divvy profile (idempotent) ---
 if hermes profile list 2>/dev/null | grep -q "${PROFILE}"; then
@@ -52,81 +69,93 @@ else
   hermes profile create "$PROFILE"
 fi
 
-# --- control-plane workspace (in-root, under the profile home) ---
-say "Preparing Divvy's control-plane workspace"
-mkdir -p "$DIVVY_WORK/tasks" "$DIVVY_WORK/launchers" "$DIVVY_WORK/templates" "$DIVVY_WORK/daily-notes"
+# --- shared brain in the iCloud Obsidian vault ---
+say "Preparing the shared vault brain at $VAULT"
+mkdir -p "$VAULT/tasks" "$VAULT/daily-notes" "$VAULT/launchers"
 
-# --- install the charter and ship the launcher/template starters ---
-say "Installing Divvy's charter and starter files (not overwriting existing)"
-copy_new "$SCRIPT_DIR/CHARTER.md" "$DIVVY_HOME/CHARTER.md"
+# Seed the shared brain once (copy-if-absent; first machine wins, others keep).
+copy_new "$SCRIPT_DIR/CHARTER.md" "$VAULT/CHARTER.md"
+if [ -d "$SCRIPT_DIR/templates" ]; then
+  for t in roster machines queue result; do
+    [ -e "$SCRIPT_DIR/templates/$t.md" ] && copy_new "$SCRIPT_DIR/templates/$t.md" "$VAULT/$t.md"
+  done
+fi
 if [ -d "$SCRIPT_DIR/launchers" ]; then
   for src in "$SCRIPT_DIR"/launchers/*.sh; do
     [ -e "$src" ] || continue
-    copy_new "$src" "$DIVVY_WORK/launchers/$(basename "$src")"
+    copy_new "$src" "$VAULT/launchers/$(basename "$src")"
   done
 fi
-if [ -d "$SCRIPT_DIR/templates" ]; then
-  for src in "$SCRIPT_DIR"/templates/*.md; do
-    [ -e "$src" ] || continue
-    copy_new "$src" "$DIVVY_WORK/templates/$(basename "$src")"
-  done
+# Starter memory/profile files and the active-machine marker (guarded writes).
+for seed in MEMORY USER; do
+  if [ ! -e "$VAULT/$seed.md" ]; then
+    printf '# %s\n\nShared Divvy %s. Non-sensitive only — never secrets.\n' "$seed" "$seed" > "$VAULT/$seed.md"
+  fi
+done
+if [ ! -e "$VAULT/active-machine" ]; then
+  printf 'mac mini\n' > "$VAULT/active-machine"
 fi
 
-# one-time workspace readme (idempotency guard)
-if [ ! -e "$DIVVY_WORK/README.md" ]; then
-  cat > "$DIVVY_WORK/README.md" <<'EOF'
-Divvy control-plane workspace.
-
-- tasks/<name>/   one directory per task: spec.md, requests.md, work/
-- launchers/      per-tool worker launchers
-- templates/      starter task-spec, requests, and tool roster
-- daily-notes/    YYYY-MM-DD.md end-of-day notes
-
-See CHARTER.md (in this profile) and DIVVY_OPERATIONS.md (in the handoff
-package) for the operating policy.
-EOF
+# --- link this profile's memories dir to the shared vault ---
+say "Linking Divvy's memories to the shared vault"
+if [ -L "$DIVVY_MEMORIES" ]; then
+  [ "$(readlink "$DIVVY_MEMORIES")" = "$VAULT" ] \
+    || warn "memories symlink points elsewhere ($(readlink "$DIVVY_MEMORIES")); leaving it — confirm in Phase 2."
+elif [ -e "$DIVVY_MEMORIES" ]; then
+  mv "$DIVVY_MEMORIES" "$DIVVY_MEMORIES.local-backup.$(date +%Y%m%d-%H%M%S)"
+  ln -s "$VAULT" "$DIVVY_MEMORIES"
+else
+  mkdir -p "$DIVVY_HOME"
+  ln -s "$VAULT" "$DIVVY_MEMORIES"
 fi
 
-# --- safe baseline configuration for Divvy ---
-# Keys below mirror the Terraria agent's proven baseline. Provider and
-# model selection are deliberately left to the owner's interactive
-# `hermes -p divvy setup` (see the next-steps list) rather than guessed.
+# --- safe baseline configuration (local to this machine; no secrets in vault) ---
 say "Applying Divvy's baseline configuration"
 cfg memory.memory_enabled true
 cfg approvals.mode manual
 cfg approvals.cron_mode deny
 cfg approvals.destructive_slash_confirm true
 cfg terminal.backend local
-cfg agent.system_prompt_file "$DIVVY_HOME/CHARTER.md"
-# Divvy's deliberately broader write-roots (its administrator license):
-cfg HERMES_WRITE_SAFE_ROOT "${DIVVY_HOME}:${DIVVY_WORK}:${HERMES_HOME_DIR}:${LAUNCH_AGENTS}:${HOME}/DivvyProjects"
+cfg agent.system_prompt_file "$VAULT/CHARTER.md"
+# Divvy's write-roots: local home, the shared vault, and a projects area.
+# Secrets and state.db stay under ~/.hermes and are never written to the vault.
+cfg HERMES_WRITE_SAFE_ROOT "${DIVVY_HOME}:${VAULT}:${HERMES_HOME_DIR}:${LAUNCH_AGENTS}:${HOME}/DivvyProjects"
 
+# --- role-specific next steps ---
 cat <<EOF
 
-Divvy's profile is born (Phase 1 complete).
+Divvy ($ROLE) is set up on this machine.
 
-Profile:        $PROFILE
-Charter:        $DIVVY_HOME/CHARTER.md
-Workspace:      $DIVVY_WORK
-Write-roots:    Divvy home + workspace, ~/.hermes, LaunchAgents, ~/DivvyProjects
+Profile:       $PROFILE
+Shared brain:  $VAULT  (iCloud Obsidian — charter, roster, memory, tasks)
+Memory link:   $DIVVY_MEMORIES -> $VAULT
+Secrets/state: under ~/.hermes only (never in the vault)
 
-These steps need the owner (front-loaded; most are one-time). Where a step
-pauses for dangerous-command approval, it arrives on Discord — approve from
-there; you do not need to sit at the Mac.
+Owner steps (front-loaded; most one-time; approvals arrive on Discord):
 
   1. Authenticate Divvy's provider (interactive, secret — never commit it):
          hermes -p $PROFILE setup
-     Choose Anthropic/Claude and paste the key, or use Portal OAuth.
-
-  2. Create Divvy's OWN Discord bot application + token, enable the needed
-     intents, and invite it to a private #divvy-control channel. Then:
+EOF
+if [ "$ROLE" = "hub" ]; then
+cat <<EOF
+  2. HUB only — create Divvy's ONE Discord bot + token, invite it to a private
+     #divvy-control channel, then:
          hermes -p $PROFILE gateway setup
-
-  3. Restart the single host gateway so it also serves Divvy's bot:
+  3. HUB only — start the single host gateway that serves that one bot:
          hermes gateway restart    # (or: hermes gateway install && start)
-
-  4. When Divvy requests the Phase-2 toolchain installs (Claude Code, Codex,
-     Grok, OMP) on Discord, approve the batch there.
+  4. Register this and your other machines in $VAULT/machines.md.
+  5. Approve Divvy's Phase-2 toolchain installs on Discord when asked.
+EOF
+else
+cat <<EOF
+  2. EXECUTOR — do NOT create a bot or gateway; this machine never connects the
+     bot. It only watches the vault for tasks addressed to it.
+  3. Add this machine to $VAULT/machines.md (friendly name -> hostname).
+  4. TODO(Phase 2): wire the vault-watch so this executor picks up tasks
+     addressed to it and writes each task's result.md.
+EOF
+fi
+cat <<EOF
 
 Phase 2 (Divvy self-completes) is described in AGENT_PROMPT.md:
   $SCRIPT_DIR/AGENT_PROMPT.md

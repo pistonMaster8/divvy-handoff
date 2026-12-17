@@ -32,5 +32,16 @@ need "$OPS" 'secret'                                    "secrets stay local"
 need "$OPS" 'local|never.*vault|not.*icloud'            "secrets not in the vault"
 need "$OPS" 'on my|address'                             "address a machine by name"
 
+# Brain self-consistency: CHARTER.md and DIVVY_OPERATIONS.md must describe tasks
+# under the shared vault (tasks/<id>/ with result.md), not the pre-federation
+# work/tasks/<name>/ layout the vault design replaced.
+CH="$REPO/CHARTER.md"
+for f in "$OPS" "$CH"; do
+  b="$(basename "$f")"
+  grep -Eqi 'result\.md' "$f"   || { printf 'FAIL: %s task lifecycle missing result.md\n' "$b" >&2; fail=1; }
+  grep -Eq  'work/tasks' "$f"   && { printf 'FAIL: %s still uses stale work/tasks path\n' "$b" >&2; fail=1; }
+  grep -Eqi 'tasks/<id>' "$f"   || { printf 'FAIL: %s tasks not described under the vault (tasks/<id>)\n' "$b" >&2; fail=1; }
+done
+
 if [ "$fail" -ne 0 ]; then printf '\ntest-federation: FAILED\n' >&2; exit 1; fi
 printf 'test-federation: PASS\n'

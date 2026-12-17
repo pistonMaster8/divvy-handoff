@@ -82,6 +82,13 @@ if grep -En 'VAULT' "$SCRIPT" \
   note "a secret file/value is written into the vault"
 fi
 
+# 11. Migration: re-running on an existing single-machine profile seeds the
+#     vault from the existing brain, not only the package default.
+grep -Eq 'copy_new "\$DIVVY_HOME/CHARTER.md"' "$SCRIPT" \
+  || note "migration does not seed the vault charter from an existing \$DIVVY_HOME charter"
+grep -Eq 'DIVVY_HOME/work|OLD_WORK' "$SCRIPT" \
+  || note "migration does not reference the old single-machine work dir"
+
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-setup-divvy: FAILED\n' >&2
   exit 1

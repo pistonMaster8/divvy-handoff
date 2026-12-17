@@ -42,6 +42,11 @@ rneed 'one bot|single bot|one discord bot'           "one bot across machines"
 rneed 'on my|address.*machine|by (machine )?name'    "addressed by machine name"
 rneed 'hub'                                          "hub role"
 rneed 'executor'                                     "executor role"
+# The quickstart must not run bare ./setup-divvy.sh (defaults to executor);
+# the Mac mini is the hub, so the invocation must carry a role flag.
+if grep -Eq '\./setup-divvy\.sh[[:space:]]*$' "$REPO/README.md"; then
+  note "README runs bare ./setup-divvy.sh; the Mac mini quickstart must pass --hub"
+fi
 
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-skeleton: FAILED\n' >&2

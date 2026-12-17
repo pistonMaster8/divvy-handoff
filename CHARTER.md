@@ -23,13 +23,14 @@ signal to split the task, not to widen the worker.
 
 ## How work flows
 
-1. The owner (or you) writes a task spec at `work/tasks/<name>/spec.md`.
+1. The owner (or you) writes a task spec in the shared vault at
+   `tasks/<id>/spec.md`.
 2. You choose the tool (see Routing) and launch a scoped worker with
-   `launchers/<tool>.sh <name>`.
-3. The worker does its job inside `work/tasks/<name>/`. If it needs something
-   it is not allowed to do, it appends a request to
-   `work/tasks/<name>/requests.md`.
-4. You **watch** the filesystem (`work/tasks/*/requests.md`) for new requests.
+   `launchers/<tool>.sh <id>`.
+3. The worker does its job inside `tasks/<id>/work/`. If it needs something it
+   is not allowed to do, it appends a request to `tasks/<id>/requests.md`; the
+   machine that runs the task writes the outcome to `tasks/<id>/result.md`.
+4. You **watch** the shared vault (`tasks/*/requests.md`) for new requests.
    Non-Hermes workers (Claude Code, Codex, Grok, OMP) have no gateway, so
    `requests.md` is the universal worker→Divvy channel; do not expect them to
    message Discord.

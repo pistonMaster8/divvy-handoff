@@ -73,7 +73,31 @@ fi
 say "Preparing the shared vault brain at $VAULT"
 mkdir -p "$VAULT/tasks" "$VAULT/daily-notes" "$VAULT/launchers"
 
-# Seed the shared brain once (copy-if-absent; first machine wins, others keep).
+# Migrate an existing single-machine brain FIRST (copy-if-absent), so a real
+# edited charter / accumulated history takes precedence over the package
+# defaults instead of being orphaned under ~/.hermes.
+OLD_WORK="$DIVVY_HOME/work"
+if [ -f "$DIVVY_HOME/CHARTER.md" ]; then
+  copy_new "$DIVVY_HOME/CHARTER.md" "$VAULT/CHARTER.md"
+fi
+if [ -d "$OLD_WORK/launchers" ]; then
+  for src in "$OLD_WORK"/launchers/*.sh; do
+    [ -e "$src" ] || continue
+    copy_new "$src" "$VAULT/launchers/$(basename "$src")"
+  done
+fi
+if [ -d "$OLD_WORK/daily-notes" ]; then
+  for src in "$OLD_WORK"/daily-notes/*; do
+    [ -e "$src" ] || continue
+    copy_new "$src" "$VAULT/daily-notes/$(basename "$src")"
+  done
+fi
+if [ -d "$OLD_WORK/tasks" ]; then
+  warn "Found a prior task tree at $OLD_WORK/tasks. Charter, launchers, and daily-notes were migrated into the vault; review that folder and move any task history you want into $VAULT/tasks (nothing was deleted)."
+fi
+
+# Seed anything still missing from the package defaults (copy-if-absent; the
+# migrated files above win because copy_new never overwrites).
 copy_new "$SCRIPT_DIR/CHARTER.md" "$VAULT/CHARTER.md"
 if [ -d "$SCRIPT_DIR/templates" ]; then
   for t in roster machines queue result; do

@@ -70,10 +70,14 @@ runs an executor:
 ## Migrating an existing single-machine Divvy
 
 If a `divvy` profile already exists from the earlier single-machine setup,
-re-running `./setup-divvy.sh --hub` migrates it in place: it moves the brain to
-the iCloud vault (seeding copy-if-absent, so nothing is lost), links the
-profile's `memories` to the vault, and adds the vault to the write-roots.
-Nothing is clobbered — existing charter and launcher edits are preserved.
+re-running `./setup-divvy.sh --hub` migrates it in place (copy-if-absent, so
+nothing is overwritten): your existing charter, launchers, and daily-notes are
+seeded into the iCloud vault and take precedence over the package defaults; the
+profile's `memories` are linked to the vault; and the vault is added to the
+write-roots. If a prior task tree exists under
+`~/.hermes/profiles/divvy/work/tasks`, the script leaves it in place and points
+you at it so you can move any task history into the vault by hand. Nothing is
+deleted.
 
 ## Phase 2 — Divvy completes its own setup (Divvy does this)
 

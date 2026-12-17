@@ -7,20 +7,23 @@ This is Divvy's operating policy. It assumes Divvy is already born (see
 
 Every task moves through the same flow:
 
-1. **Spec.** A task begins as `work/tasks/<name>/spec.md` (copy
+Task folders live in the shared vault at `tasks/<id>/`, each holding
+`spec.md`, `requests.md`, `result.md`, and a `work/` directory.
+
+1. **Spec.** A task begins as `tasks/<id>/spec.md` in the vault (copy
    `templates/task-spec.md`). It names the goal, the chosen tool and why, the
    success check, and the task's boundaries.
-2. **Launch.** Divvy runs `launchers/<tool>.sh <name>`, which creates
-   `work/tasks/<name>/work/` and starts the worker scoped to that directory
-   with clean, single-purpose context.
+2. **Launch.** Divvy runs `launchers/<tool>.sh <id>`, which creates
+   `tasks/<id>/work/` and starts the worker scoped to that directory with
+   clean, single-purpose context.
 3. **Work.** The worker operates only inside its task directory. Its
    `HERMES_WRITE_SAFE_ROOT` (for Hermes workers) or working directory (for CLI
    agents) is the task dir — nothing else.
 4. **Request.** When the worker needs something it is not allowed to do, it
-   appends an entry to `work/tasks/<name>/requests.md`
-   (copy `templates/requests.md`).
-5. **Resolve + report.** Divvy handles the request (below) and reports the
-   outcome back into the task, updating `spec.md`/`requests.md` status.
+   appends an entry to `tasks/<id>/requests.md` (copy `templates/requests.md`).
+5. **Resolve + report.** The machine that ran the task writes the outcome to
+   `tasks/<id>/result.md` (copy `templates/result.md`); Divvy updates status
+   and reports back.
 
 ## The request / escalation loop
 
@@ -32,9 +35,9 @@ Divvy must **watch** the filesystem rather than wait for a chat message:
 watch  →  evaluate  →  escalate (if needed)  →  execute  →  report
 ```
 
-- **Watch.** Divvy watches `work/tasks/*/requests.md` for new or changed
-  entries (a launchd/fswatch watcher or a Hermes cron — all file-watching,
-  nothing dangerous).
+- **Watch.** Divvy watches the shared vault (`tasks/*/requests.md`) for new or
+  changed entries (a launchd/fswatch watcher or a Hermes cron — all
+  file-watching, nothing dangerous).
 - **Evaluate.** If the request is within Divvy's own license and safe, Divvy
   may act directly. If it is an administrative/dangerous action or needs an
   owner decision, it escalates.
@@ -58,7 +61,7 @@ colliding and from going off the rails.
 
 ## Daily notes
 
-Divvy maintains `work/daily-notes/YYYY-MM-DD.md`. A recurring end-of-day job
+Divvy maintains `daily-notes/YYYY-MM-DD.md` in the shared vault. A recurring end-of-day job
 runs at **9:00 PM America/Chicago** (the default unless the owner sets another
 time). Each note records: tasks completed, workers launched, requests handled
 and their approvals, anything escalated, and genuinely notable findings. Label

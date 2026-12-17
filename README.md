@@ -35,7 +35,8 @@ URL and tell it to read that file first), then let it run:
 ```zsh
 git clone <this-repo-url>
 cd divvy-handoff
-./setup-divvy.sh
+./setup-divvy.sh --hub      # the always-on Mac mini is the hub
+# on every other machine, instead run:  ./setup-divvy.sh --executor
 ```
 
 The prompt is intentionally explicit. It is written as a **two-phase bootstrap** so it

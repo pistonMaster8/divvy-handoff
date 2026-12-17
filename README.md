@@ -10,6 +10,23 @@ single gatekeeper between those workers and you. Only Divvy makes administrative
 dangerous changes, and only after asking you. Workers stay narrow, single-purpose, and
 low-privilege — they either finish within their limits or file a request up to Divvy.
 
+## One Divvy across many machines
+
+Divvy can span several computers and behave as **one agent**, not a separate bot per
+machine. Its brain — charter, roster, memory, notes, and task folders — lives in a
+shared **iCloud Obsidian vault**, so every machine has the same context. There is **one
+Discord bot**, and you address a machine by name ("on my laptop…", "on my mac mini…");
+an unaddressed request goes to the Mac mini.
+
+- The always-on **Mac mini is the hub** — it holds the one bot and owns the queue
+  (`setup-divvy.sh --hub`).
+- Every other machine runs an **executor** (`setup-divvy.sh --executor`) that shares the
+  vault brain but never connects the bot.
+- **One machine is active at a time:** pile tasks on the active machine freely; a task
+  for a different machine waits in the vault's `queue.md` until the active one finishes.
+- Secrets and live state stay local on each machine under `~/.hermes` — never in the
+  vault.
+
 ## Fast handoff
 
 Give the Terraria Hermes the file [`AGENT_PROMPT.md`](AGENT_PROMPT.md) (or this repo's

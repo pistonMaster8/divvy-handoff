@@ -34,6 +34,15 @@ if grep -Eqi 'writes [^.]*gateway service' "$REPO/README.md"; then
   note "README falsely claims setup writes a gateway service"
 fi
 
+# README covers the multi-machine federation.
+rneed() { grep -Eqi -e "$1" -- "$REPO/README.md" || note "README missing: $2"; }
+rneed 'machines|laptop|multiple computers|across'   "multiple machines"
+rneed 'vault|obsidian|icloud'                        "iCloud/Obsidian vault brain"
+rneed 'one bot|single bot|one discord bot'           "one bot across machines"
+rneed 'on my|address.*machine|by (machine )?name'    "addressed by machine name"
+rneed 'hub'                                          "hub role"
+rneed 'executor'                                     "executor role"
+
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-skeleton: FAILED\n' >&2
   exit 1

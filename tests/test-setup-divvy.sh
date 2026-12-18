@@ -89,6 +89,22 @@ grep -Eq 'copy_new "\$DIVVY_HOME/CHARTER.md"' "$SCRIPT" \
 grep -Eq 'DIVVY_HOME/work|OLD_WORK' "$SCRIPT" \
   || note "migration does not reference the old single-machine work dir"
 
+# 12. Installed-Hermes correctness (ground truth from the real binary):
+#     HERMES_WRITE_SAFE_ROOT is an env var (-> .env), the charter is SOUL.md,
+#     the profile is created credential-isolated, and config failures surface.
+grep -Eq 'config set[^#]*HERMES_WRITE_SAFE_ROOT' "$SCRIPT" \
+  && note "HERMES_WRITE_SAFE_ROOT set via 'config set' — it is an env var; write it to .env"
+grep -Eq 'HERMES_WRITE_SAFE_ROOT=' "$SCRIPT" && grep -Eq '\.env' "$SCRIPT" \
+  || note "HERMES_WRITE_SAFE_ROOT is not written to a .env file"
+grep -Eq 'agent\.system_prompt_file' "$SCRIPT" \
+  && note "uses the non-existent agent.system_prompt_file config key"
+grep -Eq 'SOUL\.md' "$SCRIPT" \
+  || note "charter is not installed as SOUL.md (the profile's slot-1 identity)"
+grep -Eq 'no-credentials' "$SCRIPT" \
+  || note "profile create does not attempt --no-credentials isolation"
+grep -Eqi 'CFG_FAILURES|verify.*phase 2|not accepted|could not be set' "$SCRIPT" \
+  || note "config-set failures are not surfaced (silent-fail-but-claim-success)"
+
 if [ "$fail" -ne 0 ]; then
   printf '\ntest-setup-divvy: FAILED\n' >&2
   exit 1

@@ -36,9 +36,13 @@ say()  { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
+# Best-effort config for keys that genuinely live in config.yaml. One unknown
+# key must not abort the birth, but failures are collected and surfaced at the
+# end — never silently swallowed while still announcing success.
+CFG_FAILURES=""
 cfg() {
   if ! hermes -p "$PROFILE" config set "$@" >/dev/null 2>&1; then
-    warn "could not set Divvy config: $* (confirm this key during Phase 2)"
+    CFG_FAILURES="${CFG_FAILURES} '$*'"
   fi
 }
 
@@ -61,12 +65,22 @@ command -v hermes >/dev/null 2>&1 || die "Hermes is not on PATH. Activate Hermes
 
 say "Setting up Divvy as: $ROLE (default role is executor; pass --hub on the Mac mini)"
 
-# --- create the Divvy profile (idempotent) ---
+# --- create the Divvy profile, credential-isolated (idempotent) ---
+# Divvy must NOT inherit the Terraria agent's credentials. Prefer
+# --no-credentials; if this Hermes rejects the flag, fall back and warn loudly
+# rather than silently inheriting.
 if hermes profile list 2>/dev/null | grep -q "${PROFILE}"; then
   say "Divvy profile already exists; leaving it in place."
 else
-  say "Creating the Divvy profile"
-  hermes profile create "$PROFILE"
+  say "Creating the Divvy profile (credential-isolated)"
+  if ! hermes profile create "$PROFILE" --no-credentials >/dev/null 2>&1; then
+    if hermes profile list 2>/dev/null | grep -q "${PROFILE}"; then
+      warn "profile created, but --no-credentials may not have applied — verify Divvy has its OWN credentials (not inherited) in Phase 2."
+    else
+      warn "this Hermes did not accept --no-credentials; creating a normal profile. You MUST scope Divvy's own provider/bot credentials in Phase 2 so it does not inherit the Terraria agent's."
+      hermes profile create "$PROFILE"
+    fi
+  fi
 fi
 
 # --- shared brain in the iCloud Obsidian vault ---
@@ -133,6 +147,18 @@ else
   ln -s "$VAULT" "$DIVVY_MEMORIES"
 fi
 
+# --- install the charter as the profile's SOUL.md (slot-1 agent identity) ---
+# Hermes reads the custom agent identity from SOUL.md in the profile home (not
+# from any config key). Point it at the shared vault charter so every machine
+# shares one identity.
+if [ -L "$DIVVY_HOME/SOUL.md" ]; then
+  :
+elif [ -e "$DIVVY_HOME/SOUL.md" ]; then
+  warn "SOUL.md already exists in the profile; leaving it — confirm it reflects the charter in Phase 2."
+else
+  ln -s "$VAULT/CHARTER.md" "$DIVVY_HOME/SOUL.md"
+fi
+
 # --- safe baseline configuration (local to this machine; no secrets in vault) ---
 say "Applying Divvy's baseline configuration"
 cfg memory.memory_enabled true
@@ -140,10 +166,23 @@ cfg approvals.mode manual
 cfg approvals.cron_mode deny
 cfg approvals.destructive_slash_confirm true
 cfg terminal.backend local
-cfg agent.system_prompt_file "$VAULT/CHARTER.md"
-# Divvy's write-roots: local home, the shared vault, and a projects area.
-# Secrets and state.db stay under ~/.hermes and are never written to the vault.
-cfg HERMES_WRITE_SAFE_ROOT "${DIVVY_HOME}:${VAULT}:${HERMES_HOME_DIR}:${LAUNCH_AGENTS}:${HOME}/DivvyProjects"
+
+# HERMES_WRITE_SAFE_ROOT is an ENVIRONMENT VARIABLE (UPPER_SNAKE -> .env), not a
+# config.yaml key. Write it directly to the profile's .env (idempotent). Divvy's
+# write-roots: local home, the shared vault, and a projects area. Secrets and
+# state.db stay under ~/.hermes and are never written to the vault.
+DIVVY_ENV="$DIVVY_HOME/.env"
+WRITE_SAFE_ROOT_VALUE="${DIVVY_HOME}:${VAULT}:${HERMES_HOME_DIR}:${LAUNCH_AGENTS}:${HOME}/DivvyProjects"
+if [ -f "$DIVVY_ENV" ] && grep -q '^HERMES_WRITE_SAFE_ROOT=' "$DIVVY_ENV"; then
+  say "HERMES_WRITE_SAFE_ROOT already set in $DIVVY_ENV; leaving it."
+else
+  printf 'HERMES_WRITE_SAFE_ROOT=%s\n' "$WRITE_SAFE_ROOT_VALUE" >> "$DIVVY_ENV"
+fi
+
+# Surface any config keys this Hermes did not accept (do not claim success).
+if [ -n "$CFG_FAILURES" ]; then
+  warn "These config.yaml keys were not accepted by this Hermes; verify/set them in Phase 2:${CFG_FAILURES}"
+fi
 
 # --- role-specific next steps ---
 cat <<EOF
